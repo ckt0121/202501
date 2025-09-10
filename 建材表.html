@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式室內設計建材總表</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f7f7f7;
+            color: #333;
+        }
+        [contenteditable="true"]:focus {
+            outline: none;
+            background-color: #f0f0f0;
+            box-shadow: 0 0 0 2px #999;
+        }
+        .sidebar-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .sidebar-btn.active {
+            background-color: #999;
+            color: #fff;
+            font-weight: 700;
+        }
+        .sidebar-btn:not(.active):hover {
+            background-color: #e0e0e0;
+        }
+        .table-header {
+            background-color: #e6e6e6;
+        }
+        .action-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .delete-btn:hover {
+            background-color: #dc2626;
+            color: white;
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .message-box {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            background-color: #dc2626;
+            color: white;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 1100;
+            animation: fadeInOut 3s forwards;
+        }
+        @keyframes fadeInOut {
+            0%, 100% { opacity: 0; transform: translateY(-20px); }
+            10%, 90% { opacity: 1; transform: translateY(0); }
+        }
+        .item-table td[contenteditable="true"] {
+            min-width: 100px;
+        }
+        .summary-container {
+            font-size: 10pt;
+        }
+        .summary-category {
+            font-weight: bold;
+            font-size: 12pt;
+            margin-top: 1rem;
+            margin-bottom: 0.5rem;
+            color: #555;
+        }
+        .summary-space-title {
+            font-size: 14pt;
+            font-weight: 700;
+            margin-top: 1.5rem;
+            margin-bottom: 0.5rem;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 0.5rem;
+        }
+        .summary-table th, .summary-table td {
+            padding: 0.25rem 0.5rem;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .page-break { page-break-before: always; }
+        }
+        .page-break { page-break-before: always; }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- 後台模式 -->
+    <div id="admin-mode" class="flex h-screen bg-[#f7f7f7]">
+        <aside id="sidebar" class="w-48 bg-[#f0f0f0] p-4 flex-shrink-0 flex flex-col space-y-2 overflow-y-auto no-print">
+            <h2 class="text-xl font-bold text-center text-[#333] mb-4">琢丰設計</h2>
+            <button data-target="section-0" class="sidebar-btn w-full text-left p-2 rounded-md active">專案空間</button>
+            <button data-target="section-1" class="sidebar-btn w-full text-left p-2 rounded-md">1. 地板</button>
+            <button data-target="section-2" class="sidebar-btn w-full text-left p-2 rounded-md">2. 牆面</button>
+            <button data-target="section-3" class="sidebar-btn w-full text-left p-2 rounded-md">3. 天花板</button>
+            <button data-target="section-4" class="sidebar-btn w-full text-left p-2 rounded-md">4. 廚房設備</button>
+            <button data-target="section-5" class="sidebar-btn w-full text-left p-2 rounded-md">5. 衛浴設備</button>
+            <button data-target="section-6" class="sidebar-btn w-full text-left p-2 rounded-md">6. 櫃體</button>
+            <button data-target="section-7" class="sidebar-btn w-full text-left p-2 rounded-md">7. 門片</button>
+            <button data-target="section-9" class="sidebar-btn w-full text-left p-2 rounded-md">8. 地坪與牆面建材 (浴室適用)</button>
+            <button data-target="section-8" class="sidebar-btn w-full text-left p-2 rounded-md">9. 其他</button>
+            <div class="border-t border-[#999] my-2 pt-2"></div>
+            <button data-target="section-10" class="sidebar-btn w-full text-left p-2 rounded-md font-bold">10. 空間總覽</button>
+            <button id="toggle-view-btn" class="sidebar-btn w-full text-left p-2 rounded-md font-bold bg-[#3f6390] text-white hover:bg-[#32527a]">切換至前台</button>
+        </aside>
+
+        <main class="flex-1 p-6 lg:p-10 overflow-y-auto">
+            <header class="mb-8">
+                <h1 id="projectName" contenteditable="true" class="text-3xl lg:text-4xl font-bold text-[#333] p-2 rounded-md focus:bg-gray-100 focus:shadow-outline">設計案名稱：</h1>
+            </header>
+            
+            <div id="content-container">
+                <section id="section-0" class="content-section">
+                    <h2 class="text-2xl font-bold mb-4">專案空間管理</h2>
+                    <p class="text-[#888] mb-4">請在下方新增或編輯您的專案空間名稱。這裡的清單將會自動同步到所有材料表格中。</p>
+                    <div id="spaces-list" class="flex flex-col gap-2 mb-4"></div>
+                    <button id="addSpaceBtn" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] no-print">+ 新增空間</button>
+                </section>
+
+                <section id="section-1" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">1. 地板</h2>
+                    <div id="table-container-1" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-1" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+
+                <section id="section-2" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">2. 牆面</h2>
+                    <div id="table-container-2" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-2" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+
+                <section id="section-3" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">3. 天花板</h2>
+                    <div id="table-container-3" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-3" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+
+                <section id="section-4" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">4. 廚房設備</h2>
+                    <div id="table-container-4" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-4" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+
+                <section id="section-5" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">5. 衛浴設備</h2>
+                    <div id="table-container-5" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-5" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+
+                <section id="section-6" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">6. 櫃體</h2>
+                    <div id="table-container-6" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-6" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增櫃體</button>
+                </section>
+
+                <section id="section-7" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">7. 門片</h2>
+                    <div id="table-container-7" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-7" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+
+                <section id="section-9" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">8. 地坪與牆面建材 (浴室適用)</h2>
+                    <div id="table-container-9" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-9" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增建材</button>
+                </section>
+
+                <section id="section-8" class="content-section hidden">
+                    <h2 class="text-2xl font-bold mb-4">9. 其他</h2>
+                    <div id="table-container-8" class="overflow-x-auto"></div>
+                    <button id="addItemBtn-8" class="action-btn px-4 py-2 bg-[#666] text-white font-semibold rounded-md hover:bg-[#555] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#666] mt-4 no-print">+ 新增項目</button>
+                </section>
+                
+                <section id="section-10" class="content-section hidden">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-2xl font-bold">10. 空間總覽</h2>
+                        <div class="flex gap-2">
+                            <button id="exportPdfBtn" class="action-btn px-4 py-2 bg-[#e53e3e] text-white font-semibold rounded-md hover:bg-[#c53030] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#e53e3e] no-print">生成 PDF</button>
+                            <button id="exportLandscapePdfBtn" class="action-btn px-4 py-2 bg-[#3f6390] text-white font-semibold rounded-md hover:bg-[#32527a] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#3f6390] no-print">生成橫式 PDF</button>
+                            <button id="exportExcelBtn" class="action-btn px-4 py-2 bg-[#22c55e] text-white font-semibold rounded-md hover:bg-[#16a34a] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#22c55e] no-print">匯出為 Excel</button>
+                        </div>
+                    </div>
+                    <p class="text-[#888] mb-4 no-print">下方是您的專案所有空間的總覽。</p>
+                    <div id="summary-container-admin" class="bg-white p-6 rounded-lg shadow-sm"></div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- 前台模式 -->
+    <div id="guest-mode" class="h-screen bg-[#f7f7f7] hidden">
+        <header class="p-6 lg:p-10 flex justify-between items-center">
+            <h1 id="guestProjectName" class="text-3xl lg:text-4xl font-bold text-[#333]"></h1>
+            <!-- 返回後台按鈕已移除 -->
+        </header>
+        <main class="p-6 lg:p-10 overflow-y-auto">
+            <div id="summary-container-guest" class="bg-white p-6 rounded-lg shadow-sm"></div>
+        </main>
+    </div>
+
+    <!-- Custom Modals and Message Box -->
+    <div id="modal-add-space" class="modal-overlay hidden">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-80">
+            <h3 class="text-lg font-bold mb-4">新增空間</h3>
+            <input id="modal-space-input" type="text" placeholder="請輸入空間名稱" class="w-full p-2 mb-4 border rounded-md focus:ring-2 focus:ring-[#999] focus:outline-none">
+            <h4 class="font-medium mb-2">選擇空間屬性</h4>
+            <select id="modal-type-select" class="w-full p-2 mb-4 border rounded-md bg-white text-[#444]">
+                <option value="房間">房間</option>
+                <option value="廚房">廚房</option>
+                <option value="浴室">浴室</option>
+            </select>
+            <div class="flex justify-end gap-2">
+                <button id="modal-cancel-btn-space" class="px-4 py-2 rounded-md bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                <button id="modal-confirm-btn-space" class="px-4 py-2 rounded-md bg-[#666] text-white font-semibold hover:bg-[#555]">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-add-item" class="modal-overlay hidden">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-96">
+            <h3 class="text-lg font-bold mb-4" id="modal-item-title"></h3>
+            <div id="modal-item-fields" class="space-y-4"></div>
+            <div class="flex justify-end gap-2 mt-4">
+                <button id="modal-cancel-btn-item" class="px-4 py-2 rounded-md bg-gray-200 text-gray-700 hover:bg-gray-300">取消</button>
+                <button id="modal-confirm-btn-item" class="px-4 py-2 rounded-md bg-[#666] text-white font-semibold hover:bg-[#555]">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="message-box" class="message-box hidden"></div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const STORAGE_KEY = 'interactiveMaterialsSheetData';
+        
+        const initialData = {
+            projectName: '請輸入設計案名稱',
+            spaces: [
+                { name: '客廳', type: '房間' },
+                { name: '廚房', type: '廚房' },
+                { name: '浴室', type: '浴室' },
+                { name: '臥室', type: '房間' }
+            ],
+            sections: [
+                { id: 1, title: '地板', type: 'dynamic', headers: ['空間', '材料', '品牌/型號', '顏色/款式', '備註'], data: [{ spaceName: '全室', '材料': '', '品牌/型號': '', '顏色/款式': '', '備註': '' }] },
+                { id: 2, title: '牆面', type: 'dynamic', headers: ['空間', '材料', '品牌/型號', '顏色/款式', '備註'], data: [{ spaceName: '全室', '材料': '', '品牌/型號': '', '顏色/款式': '', '備註': '' }] },
+                { id: 3, title: '天花板', type: 'dynamic', headers: ['空間', '材料', '品牌/型號', '顏色/款式', '備註'], data: [{ spaceName: '全室', '材料': '', '品牌/型號': '', '顏色/款式': '', '備註': '' }] },
+                { id: 4, title: '廚房設備', type: 'dynamic', headers: ['空間', '項目', '品牌/型號', '尺寸', '備註'], data: [] },
+                { id: 5, title: '衛浴設備', type: 'dynamic', headers: ['空間', '項目', '品牌/型號', '尺寸', '備註'], data: [] },
+                { id: 6, title: '櫃體', type: 'dynamic', headers: ['空間', '櫃體', '門片材料', '櫃體材料', '五金品牌/型號', '備註'], data: [] },
+                { id: 7, title: '門片', type: 'dynamic', headers: ['空間', '項目', '材料', '品牌/型號', '顏色/款式', '備註'], data: [{ spaceName: '全室', '項目': '', '材料': '', '品牌/型號': '', '顏色/款式': '', '備註': '' }] },
+                { id: 9, title: '地坪與牆面建材 (浴室適用)', type: 'dynamic', headers: ['空間', '建材', '品牌/型號', '顏色/款式', '備註'], data: [] },
+                { id: 8, title: '其他', type: 'dynamic', headers: ['空間', '項目', '品牌/型號', '備註'], data: [] },
+            ]
+        };
+
+        const defaultData = {
+            kitchenItems: [
+                { spaceName: '廚房', '項目': '水槽', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '廚房', '項目': '龍頭', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '廚房', '項目': '烘碗機', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '廚房', '項目': '洗碗機', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '廚房', '項目': '瓦斯爐', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '廚房', '項目': '抽油煙機', '品牌/型號': '', '尺寸': '', '備註': '' }
+            ],
+            bathroomItems: [
+                { spaceName: '浴室', '項目': '洗手台', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '浴室', '項目': '龍頭', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '浴室', '項目': '馬桶', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '浴室', '項目': '暖便座', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '浴室', '項目': '浴缸', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '浴室', '項目': '淋浴龍頭', '品牌/型號': '', '尺寸': '', '備註': '' },
+                { spaceName: '浴室', '項目': '暖風機', '品牌/型號': '', '尺寸': '', '備註': '' }
+            ],
+            cabinetItems: [
+                { spaceName: '客廳', '櫃體': '電視櫃', '門片材料': '', '櫃體材料': '', '五金品牌/型號': '', '備註': '' },
+                { spaceName: '客廳', '櫃體': '鞋櫃', '門片材料': '', '櫃體材料': '', '五金品牌/型號': '', '備註': '' }
+            ],
+            otherItems: [
+                { spaceName: '全室', '項目': '燈具', '品牌/型號': '', '備註': '' },
+                { spaceName: '全室', '項目': '開關插座', '品牌/型號': '', '備註': '' }
+            ],
+            materialsItems: [
+                { spaceName: '浴室', '建材': '地磚', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '地磚填縫劑', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '壁磚', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '壁磚填縫劑', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '收邊條', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '門檻', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '淋浴門檻', '品牌/型號': '', '顏色/款式': '', '備註': '' },
+                { spaceName: '浴室', '建材': '淋浴拉門', '品牌/型號': '', '顏色/款式': '', '備註': '' }
+            ]
+        };
+
+        let projectData = loadData();
+        let currentSectionId;
+        const SPACE_TYPES = ['房間', '廚房', '浴室'];
+
+        function loadData() {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            let data = savedData ? JSON.parse(savedData) : JSON.parse(JSON.stringify(initialData));
+
+            if (data.sections.length < initialData.sections.length) {
+                while(data.sections.length < initialData.sections.length) {
+                    data.sections.push(JSON.parse(JSON.stringify(initialData.sections[data.sections.length])));
+                }
+            }
+            
+            if (data.sections[3].data.length === 0) data.sections[3].data = JSON.parse(JSON.stringify(defaultData.kitchenItems));
+            if (data.sections[4].data.length === 0) data.sections[4].data = JSON.parse(JSON.stringify(defaultData.bathroomItems));
+            if (data.sections[5].data.length === 0) data.sections[5].data = JSON.parse(JSON.stringify(defaultData.cabinetItems));
+            if (data.sections[7].data.length === 0) data.sections[7].data = JSON.parse(JSON.stringify(defaultData.materialsItems));
+            if (data.sections[8].data.length === 0) data.sections[8].data = JSON.parse(JSON.stringify(defaultData.otherItems));
+            
+            return data;
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(projectData));
+        }
+
+        function showMessage(message) {
+            const msgBox = document.getElementById('message-box');
+            msgBox.textContent = message;
+            msgBox.classList.remove('hidden');
+            setTimeout(() => {
+                msgBox.classList.add('hidden');
+            }, 3000);
+        }
+
+        function syncDynamicDataWithSpaces() {
+            projectData.sections.forEach(section => {
+                const currentSpaceNames = projectData.spaces.map(s => s.name);
+                section.data = section.data.filter(item => currentSpaceNames.includes(item.spaceName) || item.spaceName === '全室');
+            });
+            saveData();
+        }
+
+        function renderSpacesManagement() {
+            const listContainer = document.getElementById('spaces-list');
+            listContainer.innerHTML = '';
+
+            projectData.spaces.forEach((spaceObj, index) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center gap-2 p-3 bg-white rounded-md shadow-sm';
+                
+                const spaceName = document.createElement('div');
+                spaceName.className = 'flex-1 text-lg font-medium';
+                spaceName.textContent = spaceObj.name;
+                spaceName.contentEditable = 'true';
+                spaceName.addEventListener('blur', () => {
+                    const newName = spaceName.textContent.trim();
+                    if (newName && newName !== spaceObj.name) {
+                        const oldName = projectData.spaces[index].name;
+                        if (projectData.spaces.some(s => s.name === newName)) {
+                            showMessage('空間名稱已存在！');
+                            spaceName.textContent = oldName;
+                        } else {
+                            projectData.spaces[index].name = newName;
+                            projectData.sections.forEach(section => {
+                                section.data.forEach(item => {
+                                    if (item.spaceName === oldName) {
+                                        item.spaceName = newName;
+                                    }
+                                });
+                            });
+                            saveData();
+                            renderAllTables();
+                            renderSpaceSummary();
+                        }
+                    } else if (!newName) {
+                        spaceName.textContent = spaceObj.name;
+                    }
+                });
+
+                const typeSelect = document.createElement('select');
+                typeSelect.className = 'p-2 border rounded-md bg-white text-[#444]';
+                SPACE_TYPES.forEach(type => {
+                    const option = document.createElement('option');
+                    option.value = type;
+                    option.textContent = type;
+                    if (spaceObj.type === type) {
+                        option.selected = true;
+                    }
+                    typeSelect.appendChild(option);
+                });
+                typeSelect.addEventListener('change', (e) => {
+                    projectData.spaces[index].type = e.target.value;
+                    saveData();
+                    renderAllTables();
+                    renderSpaceSummary();
+                });
+                
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'delete-btn action-btn text-red-600 rounded-full w-8 h-8 flex items-center justify-center';
+                deleteBtn.innerHTML = '&#10005;';
+                deleteBtn.title = '刪除此空間';
+                deleteBtn.addEventListener('click', () => {
+                    projectData.spaces.splice(index, 1);
+                    syncDynamicDataWithSpaces();
+                    renderSpacesManagement();
+                    renderAllTables();
+                    renderSpaceSummary();
+                });
+                
+                item.appendChild(spaceName);
+                item.appendChild(typeSelect);
+                item.appendChild(deleteBtn);
+                listContainer.appendChild(item);
+            });
+        }
+        
+        document.getElementById('addSpaceBtn').addEventListener('click', () => {
+            document.getElementById('modal-add-space').classList.remove('hidden');
+        });
+
+        document.getElementById('modal-cancel-btn-space').addEventListener('click', () => {
+            document.getElementById('modal-add-space').classList.add('hidden');
+        });
+
+        document.getElementById('modal-confirm-btn-space').addEventListener('click', () => {
+            const nameInput = document.getElementById('modal-space-input');
+            const typeSelect = document.getElementById('modal-type-select');
+            const newSpaceName = nameInput.value.trim();
+            const newSpaceType = typeSelect.value;
+            if (newSpaceName) {
+                if (!projectData.spaces.some(s => s.name === newSpaceName)) {
+                    projectData.spaces.push({ name: newSpaceName, type: newSpaceType });
+                    syncDynamicDataWithSpaces();
+                    renderSpacesManagement();
+                    renderAllTables();
+                    renderSpaceSummary();
+                    document.getElementById('modal-add-space').classList.add('hidden');
+                    nameInput.value = '';
+                } else {
+                    showMessage('空間名稱已存在！');
+                }
+            }
+        });
+
+        document.getElementById('addItemBtn-1').addEventListener('click', () => openAddItemModal(1));
+        document.getElementById('addItemBtn-2').addEventListener('click', () => openAddItemModal(2));
+        document.getElementById('addItemBtn-3').addEventListener('click', () => openAddItemModal(3));
+        document.getElementById('addItemBtn-4').addEventListener('click', () => openAddItemModal(4));
+        document.getElementById('addItemBtn-5').addEventListener('click', () => openAddItemModal(5));
+        document.getElementById('addItemBtn-6').addEventListener('click', () => openAddItemModal(6));
+        document.getElementById('addItemBtn-7').addEventListener('click', () => openAddItemModal(7));
+        document.getElementById('addItemBtn-8').addEventListener('click', () => openAddItemModal(8));
+        document.getElementById('addItemBtn-9').addEventListener('click', () => openAddItemModal(9));
+
+        function openAddItemModal(sectionId) {
+            currentSectionId = sectionId;
+            const section = projectData.sections.find(s => s.id === sectionId);
+            const modalTitle = document.getElementById('modal-item-title');
+            const modalFields = document.getElementById('modal-item-fields');
+            
+            modalTitle.textContent = `新增${section.title.split(' ')[1]}`;
+            modalFields.innerHTML = '';
+
+            const spaceLabel = document.createElement('label');
+            spaceLabel.className = 'block font-medium text-sm text-[#444]';
+            spaceLabel.textContent = '選擇空間';
+            
+            const spaceSelect = document.createElement('select');
+            spaceSelect.id = 'modal-item-space';
+            spaceSelect.className = 'w-full p-2 mb-4 border rounded-md bg-white text-[#444]';
+            
+            let spacesToFilter = [];
+            let includeAllRooms = false;
+            if (section.id === 4) {
+                spacesToFilter = projectData.spaces.filter(s => s.type === '廚房');
+            } else if (section.id === 5 || section.id === 9) {
+                spacesToFilter = projectData.spaces.filter(s => s.type === '浴室');
+            } else {
+                spacesToFilter = projectData.spaces;
+                includeAllRooms = true;
+            }
+
+            if (spacesToFilter.length === 0 && !includeAllRooms) {
+                const option = document.createElement('option');
+                option.textContent = '沒有可用的空間';
+                option.value = '';
+                spaceSelect.appendChild(option);
+            } else {
+                if ([1, 2, 3, 7, 8].includes(section.id)) {
+                    const allRoomsOption = document.createElement('option');
+                    allRoomsOption.value = '全室';
+                    allRoomsOption.textContent = '全室';
+                    spaceSelect.appendChild(allRoomsOption);
+                }
+                spacesToFilter.forEach(spaceObj => {
+                    const option = document.createElement('option');
+                    option.value = spaceObj.name;
+                    option.textContent = spaceObj.name;
+                    spaceSelect.appendChild(option);
+                });
+            }
+            modalFields.appendChild(spaceLabel);
+            modalFields.appendChild(spaceSelect);
+            
+            section.headers.slice(1).forEach(header => {
+                const label = document.createElement('label');
+                label.className = 'block font-medium text-sm text-[#444]';
+                label.textContent = header;
+                
+                const input = document.createElement('input');
+                input.id = `modal-item-input-${header}`;
+                input.type = 'text';
+                input.placeholder = `請輸入${header}`;
+                input.className = 'w-full p-2 border rounded-md focus:ring-2 focus:ring-[#999] focus:outline-none';
+                
+                modalFields.appendChild(label);
+                modalFields.appendChild(input);
+            });
+
+            document.getElementById('modal-add-item').classList.remove('hidden');
+        }
+
+        document.getElementById('modal-confirm-btn-item').addEventListener('click', () => {
+            const section = projectData.sections.find(s => s.id === currentSectionId);
+            const spaceSelect = document.getElementById('modal-item-space');
+            const spaceName = spaceSelect.value;
+            
+            if (!spaceName) {
+                showMessage('請選擇一個空間！');
+                return;
+            }
+
+            const newItem = { spaceName };
+            section.headers.slice(1).forEach(header => {
+                newItem[header] = document.getElementById(`modal-item-input-${header}`).value;
+            });
+
+            section.data.push(newItem);
+            saveData();
+            renderTable(section);
+            renderSpaceSummary();
+            document.getElementById('modal-add-item').classList.add('hidden');
+        });
+
+        document.getElementById('modal-cancel-btn-item').addEventListener('click', () => {
+            document.getElementById('modal-add-item').classList.add('hidden');
+        });
+
+        function renderTable(section) {
+            const container = document.getElementById(`table-container-${section.id}`);
+            if (!container) return;
+            container.innerHTML = '';
+            
+            const table = document.createElement('table');
+            table.className = 'min-w-full bg-white border border-gray-200 rounded-lg shadow-sm';
+            
+            const thead = document.createElement('thead');
+            thead.className = 'table-header';
+            let tr = document.createElement('tr');
+            
+            section.headers.forEach(header => {
+                const th = document.createElement('th');
+                th.className = 'px-4 py-3 text-left text-sm font-bold text-[#333] uppercase tracking-wider';
+                th.textContent = header;
+                tr.appendChild(th);
+            });
+            const thDelete = document.createElement('th');
+            thDelete.className = 'px-4 py-3 text-left text-sm font-bold text-[#333] uppercase tracking-wider no-print';
+            thDelete.textContent = '刪除';
+            tr.appendChild(thDelete);
+            thead.appendChild(tr);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            tbody.className = 'bg-white divide-y divide-gray-200';
+
+            section.data.forEach((item, index) => {
+                const itemTr = document.createElement('tr');
+                itemTr.dataset.index = index;
+
+                const spaceCell = document.createElement('td');
+                spaceCell.className = 'px-4 py-3 whitespace-nowrap text-sm text-gray-800';
+                
+                const spaceSelect = document.createElement('select');
+                spaceSelect.className = 'p-1 border rounded-md bg-white text-sm';
+                
+                const allowedSpaces = projectData.spaces.filter(s => {
+                    if (section.id === 4) return s.type === '廚房';
+                    if (section.id === 5 || section.id === 9) return s.type === '浴室';
+                    return true;
+                });
+
+                if ([1, 2, 3, 7, 8].includes(section.id)) {
+                    const allRoomsOption = document.createElement('option');
+                    allRoomsOption.value = '全室';
+                    allRoomsOption.textContent = '全室';
+                    if (item.spaceName === '全室') allRoomsOption.selected = true;
+                    spaceSelect.appendChild(allRoomsOption);
+                }
+
+                allowedSpaces.forEach(spaceObj => {
+                    const option = document.createElement('option');
+                    option.value = spaceObj.name;
+                    option.textContent = spaceObj.name;
+                    if (item.spaceName === spaceObj.name) {
+                        option.selected = true;
+                    }
+                    spaceSelect.appendChild(option);
+                });
+
+                spaceSelect.addEventListener('change', (e) => {
+                    item.spaceName = e.target.value;
+                    saveData();
+                    renderSpaceSummary();
+                });
+                spaceCell.appendChild(spaceSelect);
+                itemTr.appendChild(spaceCell);
+
+                section.headers.slice(1).forEach(header => {
+                    const cell = document.createElement('td');
+                    cell.className = 'px-4 py-3 whitespace-nowrap text-sm text-gray-800';
+                    const value = item[header] || '';
+                    cell.textContent = value;
+                    cell.contentEditable = 'true';
+                    
+                    cell.addEventListener('blur', (e) => {
+                        const newText = e.target.textContent.trim();
+                        item[header] = newText;
+                        saveData();
+                        renderSpaceSummary();
+                    });
+                    itemTr.appendChild(cell);
+                });
+
+                const deleteBtnCell = document.createElement('td');
+                deleteBtnCell.className = 'px-4 py-3 whitespace-nowrap text-right text-sm font-medium no-print';
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'delete-btn action-btn text-red-600 rounded-full w-6 h-6 flex items-center justify-center';
+                deleteBtn.innerHTML = '&#10005;';
+                deleteBtn.addEventListener('click', () => {
+                    section.data.splice(index, 1);
+                    saveData();
+                    renderTable(section);
+                    renderSpaceSummary();
+                });
+                deleteBtnCell.appendChild(deleteBtn);
+                itemTr.appendChild(deleteBtnCell);
+
+                tbody.appendChild(itemTr);
+            });
+            table.appendChild(tbody);
+            container.appendChild(table);
+        }
+
+        function renderAllTables() {
+            projectData.sections.forEach(section => {
+                if (section.type === 'dynamic') {
+                    renderTable(section);
+                }
+            });
+        }
+        
+        function renderSpaceSummary() {
+            const summaryContainerAdmin = document.getElementById('summary-container-admin');
+            const summaryContainerGuest = document.getElementById('summary-container-guest');
+            
+            [summaryContainerAdmin, summaryContainerGuest].forEach(container => {
+                if (!container) return;
+                container.innerHTML = '';
+            
+                const allSpaces = [...projectData.spaces].sort((a, b) => {
+                    if (a.name === '全室') return -1;
+                    if (b.name === '全室') return 1;
+                    return a.name.localeCompare(b.name, 'zh-TW');
+                });
+                
+                if (!projectData.spaces.some(s => s.name === '全室')) {
+                    allSpaces.unshift({ name: '全室', type: '全室' });
+                }
+
+                const projectName = document.createElement('h1');
+                projectName.className = 'text-2xl font-bold mb-4';
+                projectName.textContent = document.getElementById('projectName').textContent;
+                container.appendChild(projectName);
+
+                allSpaces.forEach((space, index) => {
+                    const hasContent = projectData.sections.some(section =>
+                        section.data.some(item => item.spaceName === space.name)
+                    );
+
+                    if (hasContent) {
+                        if (index > 0) {
+                            const pageBreak = document.createElement('div');
+                            pageBreak.className = 'page-break';
+                            container.appendChild(pageBreak);
+                        }
+                        
+                        const spaceTitle = document.createElement('h3');
+                        spaceTitle.className = 'summary-space-title';
+                        spaceTitle.textContent = `${space.name} - 總覽`;
+                        container.appendChild(spaceTitle);
+
+                        projectData.sections.forEach(section => {
+                            const filteredData = section.data.filter(item => item.spaceName === space.name);
+                            
+                            if (filteredData.length > 0) {
+                                const categoryHeader = document.createElement('h4');
+                                categoryHeader.className = 'summary-category';
+                                categoryHeader.textContent = section.title;
+                                container.appendChild(categoryHeader);
+                                
+                                const table = document.createElement('table');
+                                table.className = 'summary-table w-full text-left text-gray-500 rounded-lg overflow-hidden';
+                                
+                                const thead = document.createElement('thead');
+                                thead.className = 'text-xs text-gray-700 uppercase bg-gray-50';
+                                const headerRow = document.createElement('tr');
+                                
+                                const summaryHeaders = section.headers.filter(h => h !== '空間');
+
+                                summaryHeaders.forEach(headerText => {
+                                    const th = document.createElement('th');
+                                    th.scope = 'col';
+                                    th.className = 'px-2 py-1';
+                                    th.textContent = headerText;
+                                    headerRow.appendChild(th);
+                                });
+                                thead.appendChild(headerRow);
+                                table.appendChild(thead);
+                                
+                                const tbody = document.createElement('tbody');
+                                filteredData.forEach(item => {
+                                    const row = document.createElement('tr');
+                                    row.className = 'bg-white border-b hover:bg-gray-50';
+                                    summaryHeaders.forEach(headerText => {
+                                        const cell = document.createElement('td');
+                                        cell.className = 'px-2 py-1';
+                                        cell.textContent = item[headerText] || '';
+                                        row.appendChild(cell);
+                                    });
+                                    tbody.appendChild(row);
+                                });
+                                table.appendChild(tbody);
+                                container.appendChild(table);
+                            }
+                        });
+                    }
+                });
+            });
+            document.getElementById('guestProjectName').textContent = document.getElementById('projectName').textContent;
+        }
+        
+        document.getElementById('projectName').addEventListener('blur', (e) => {
+            projectData.projectName = e.target.textContent;
+            saveData();
+            renderSpaceSummary();
+        });
+        
+        document.getElementById('exportExcelBtn').addEventListener('click', () => {
+            const wb = XLSX.utils.book_new();
+            projectData.sections.forEach(section => {
+                if (section.type === 'dynamic') {
+                    const headers = section.headers;
+                    const data = section.data.map(item => headers.map(header => item[header]));
+                    const wsData = [headers, ...data];
+                    const ws = XLSX.utils.aoa_to_sheet(wsData);
+                    XLSX.utils.book_append_sheet(wb, ws, section.title);
+                }
+            });
+            const filename = projectData.projectName.replace(/[<>:"/\\|?*]/g, '_').trim() + '.xlsx';
+            XLSX.writeFile(wb, filename);
+            showMessage('匯出 Excel 成功！');
+        });
+
+        // 調整 PDF 匯出選項，設定邊界為 2cm (20mm)
+        const exportPdfOptions = {
+            filename: '建材總表.pdf',
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            margin: 20 // 設定四邊邊界為 20mm
+        };
+
+        const exportLandscapePdfOptions = {
+            filename: '建材總表_橫式.pdf',
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+            margin: 20 // 設定四邊邊界為 20mm
+        };
+
+        document.getElementById('exportPdfBtn').addEventListener('click', () => {
+            const projectName = document.getElementById('projectName').textContent;
+            exportPdfOptions.filename = projectName.replace(/[<>:"/\\|?*]/g, '_').trim() + '.pdf';
+            const element = document.getElementById('summary-container-admin');
+            html2pdf().from(element).set(exportPdfOptions).save();
+            showMessage('PDF 匯出成功！');
+        });
+
+        document.getElementById('exportLandscapePdfBtn').addEventListener('click', () => {
+            const projectName = document.getElementById('projectName').textContent;
+            exportLandscapePdfOptions.filename = projectName.replace(/[<>:"/\\|?*]/g, '_').trim() + '_橫式.pdf';
+            const element = document.getElementById('summary-container-admin');
+            html2pdf().from(element).set(exportLandscapePdfOptions).save();
+            showMessage('橫式 PDF 匯出成功！');
+        });
+
+
+        const sidebarBtns = document.querySelectorAll('.sidebar-btn');
+        const contentSections = document.querySelectorAll('.content-section');
+        sidebarBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                sidebarBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                const targetId = btn.dataset.target;
+                contentSections.forEach(section => {
+                    if (section.id === targetId) {
+                        section.classList.remove('hidden');
+                    } else {
+                        section.classList.add('hidden');
+                    }
+                });
+            });
+        });
+
+        // 後台/前台切換邏輯
+        const adminMode = document.getElementById('admin-mode');
+        const guestMode = document.getElementById('guest-mode');
+        const toggleViewBtn = document.getElementById('toggle-view-btn');
+
+        toggleViewBtn.addEventListener('click', () => {
+            adminMode.classList.add('hidden');
+            guestMode.classList.remove('hidden');
+        });
+
+        
+        document.getElementById('projectName').textContent = projectData.projectName;
+        renderSpacesManagement();
+        renderAllTables();
+        renderSpaceSummary();
+    });
+    </script>
+</body>
+</html>
